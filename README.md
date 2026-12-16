@@ -95,3 +95,7 @@ python tests\live_browser.py
 
 `tests\live_bg.py` and `tests\live_e2e.py` take over your keyboard or mouse. They refuse to run unless you
 add `--take-over`; do that only when you are not using the PC.
+
+## License
+
+[MIT](LICENSE)
