@@ -1,10 +1,11 @@
 """The action language, the safety gates, and batch execution."""
+import contextlib
 import json
 import os
 import re
 import time
 
-from . import bg, cdp, screen, uia, win
+from . import bg, cdp, draw, screen, uia, win
 
 
 class Refused(Exception):
@@ -469,15 +470,24 @@ def make_guard():
 def make_runner(state, guard=None):
     data = bg.load()
     kind = BrowserRunner if bg.browser(data) else BackgroundRunner if data else Runner
-    return kind(state, guard)
+    from .proxy import ModeRunner  # modes, instant commands, open, drawing, redaction, timing
+    return ModeRunner(kind(state, guard), state)
 
 
 def run_batch(lines, guard=True):
     """Execute lines in order, stopping at the first problem. Returns (log, ok)."""
+    from . import extras
     state = screen.load_state()
-    log, ok = [], True
+    log, ok, done = [], True, []
+    extras.BATCH = str(int(time.time() * 1000))
     watcher = make_guard() if guard else None
+    stack = contextlib.ExitStack()
+    # Real input on the shared desktop needs the acting lock; a locked window, an attached browser,
+    # dry-run and guide mode post nothing, so they never wait for it.
+    needs_lock = not bg.load() and extras.get_mode() == "drive"
     try:
+        if needs_lock:
+            stack.enter_context(extras.acting_lock())
         if watcher:
             watcher.__enter__()
         runner = make_runner(state, watcher)
@@ -486,17 +496,30 @@ def run_batch(lines, guard=True):
                 result = runner.run(line)
                 if result:
                     log.append(result)
+                if parse_safe(line) and line.split(None, 1)[0].lower() not in ("say", *draw.DRAW_VERBS):
+                    done.append(re.sub(r"(?i)^\s*confirm\s+", "", line.strip()))
             except (Refused, ValueError, RuntimeError, OSError) as e:
-                log.append(f"FAILED at `{line.strip()[:80]}`: {e}")
+                log.append(f"FAILED at `{extras.redact(line.strip())[:80]}`: {extras.redact(str(e))}")
                 log.append("Remaining actions were not run.")
                 ok = False
                 break
+        if ok and done:
+            extras.save_last_batch(done)
         if watcher and watcher.stop_requested:
             os.makedirs(screen.HOME, exist_ok=True)
             open(screen.STOP, "w").close()
             log.append("STOPPED: the user pressed the stop keys. Do nothing until they ask you to resume.")
             ok = False
+    except extras.AgentActing as e:
+        log.append(f"REFUSED: {e}")
+        ok = False
     finally:
         if watcher:
             watcher.__exit__(None, None, None)
+        stack.close()
     return log, ok
+
+
+def parse_safe(line):
+    """True for a line that carries an action (not a blank or a comment)."""
+    return bool(line.strip()) and not line.lstrip().startswith("#")

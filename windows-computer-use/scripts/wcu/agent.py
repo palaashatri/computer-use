@@ -9,7 +9,7 @@ import os
 import urllib.error
 import urllib.request
 
-from . import actions, screen
+from . import actions, extras, screen
 
 SYSTEM = """You operate a Windows PC. Each turn you get a screenshot and a list of UI elements.
 Reply with actions only, one per line, executed in order as you write them:
@@ -24,6 +24,11 @@ Reply with actions only, one per line, executed in order as you write them:
   focus Notepad
   launch notepad
   goto https://...    (only when ATTACHED to a browser)
+  open notepad | open example.com | open "Downloads"   (app, folder, website, or a mailto: draft)
+  scroll down a page | next tab | zoom in | find | back | reload | again   (plain phrases work too)
+  circle X Y "label" | box e7 | arrow e7 "here" | step 1 e7 "Open this" | label X Y "text" | clear
+                      (draw on the user's screen; nothing is clicked)
+  say <short spoken reply>   (spoken only if the user turned speech on)
   done <answer for the user>
   ask <question for the user>
   # short note to the user about what you are doing
@@ -72,7 +77,14 @@ def _drop_old_images(history):
 
 
 def run(task, base_url, model, key=None, max_steps=30, coords="pixel", monitor=None,
-        ask=input, show=print, look=screen.look, stream=stream_lines):
+        ask=extras.ask_line, show=print, look=screen.look, stream=stream_lines):
+    if extras.get_mode() == "drive" and not actions.bg.load():
+        with extras.acting_lock():  # one agent acts on this desktop at a time
+            return _run(task, base_url, model, key, max_steps, coords, monitor, ask, show, look, stream)
+    return _run(task, base_url, model, key, max_steps, coords, monitor, ask, show, look, stream)
+
+
+def _run(task, base_url, model, key, max_steps, coords, monitor, ask, show, look, stream):
     history = [{"role": "system", "content": SYSTEM}]
     note = f"Task: {task}"
     for _ in range(max_steps):

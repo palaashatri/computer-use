@@ -124,6 +124,84 @@ python scripts/wcu.py child close
 - If `child open` fails, this Windows edition may not allow it. Do not patch Windows or install wrappers
   to force it; use the other modes.
 
+## Modes: act, rehearse, or only guide
+
+```
+python scripts/wcu.py mode dry-run     # plan and circle where each action would land; post nothing
+python scripts/wcu.py mode guide       # explain, point and draw; every acting command is refused
+python scripts/wcu.py mode drive       # default: act
+```
+
+Use **dry-run** to show the user a plan before a risky task ("here is what I would click"), and **guide**
+when they asked how, not for you to do it. The mode applies to `do`, the standalone agent and MCP alike. It
+is a file in the temp folder, so set it back to `drive` when the rehearsal is over. Background lock and
+browser attach are separate routes and need no mode.
+
+## Instant commands, no looking required
+
+`do` also understands plain phrases, so common moves are one short line. They expand into ordinary actions
+and go through the same gate and mode:
+
+| Phrase | Does |
+|---|---|
+| `scroll down a page`, `scroll up half a page`, `page down`, `scroll down a bit` | scrolls about 85% of the window |
+| `again`, `a little more`, `another page` | repeats the last scroll (within 15 s) |
+| `next tab`, `previous tab`, `zoom in`, `zoom out` | `ctrl+tab`, `ctrl+shift+tab`, `ctrl+=`, `ctrl+-` |
+| `find`, `back`, `forward`, `reload`, `new tab` | browser shortcuts, only when the window is a known browser; `undo` anywhere |
+| `press ctrl+s`, `type hello`, `click` | `click` acts at the real pointer, so it needs a deliberate spot |
+| `open notepad`, `open example.com`, `open Downloads`, `open mailto:a@b.com?subject=Hi` | see below |
+
+A phrase that only looks like one ("type a reply to Anna", "open settings and turn on dark mode") is not
+run; quote text to type it literally (`type "a reply to Anna"`).
+
+`open` takes an app name, a known folder (Downloads, Documents, Desktop, Pictures, Music, Videos), a bare
+website with a real top-level domain (opened as `https://...`), or a `mailto:` draft with only `subject` and
+`body`. Other schemes (`file:`, `javascript:`, `ms-settings:` via `open`) are refused: use `launch` for those.
+It takes the user's focus, so it is off in background mode.
+
+## Showing, not just pointing
+
+Beyond `point`, draw on the user's screen without clicking, as lines inside `do` or with `wcu.py draw`:
+
+```
+circle e3 "Click here"     box e3 "this panel"     arrow e3 "then here"     step 1 e3 "Open File"
+line X1 Y1 X2 Y2           label X Y "text"        clear
+```
+
+Add `color=red` or `keep` (stays until `clear`, otherwise it fades in 12 s). Coordinates and element ids are
+the same as for every action. Drawings accumulate, so number the steps with `step 1 ...`, `step 2 ...` to walk
+the user through a flow, then check with `see` that they did it before moving on. Off while locked.
+
+## Things the user can set once
+
+- **Per-app notes**: `note add excel "use UK date format"` is shown at the end of `see` only while that app
+  is in front. Add one only when the user asks you to remember something for an app. Notes are preferences:
+  they never override the safety rules or the user's current request. Secrets are refused.
+- **Excluded apps**: `exclude add keepass` blacks any matching window (title or program name) out of every
+  screenshot and stops its elements being read. If the active window is excluded, `see` says so; ask the user
+  to do that step. `exclude clear` / `exclude list`.
+- **Routines**: after a `do` batch that finished cleanly, `routine save name` keeps it, and `routine run name`
+  replays it through the same gates. Only element-free, secret-free steps can be saved (key, type, wait,
+  focus, launch, open, plain scroll); a saved routine never carries a `confirm`.
+- **Assistive pointer**: `WCU_POINTER_TOLERANCE=assistive` stops pointer drift from counting as the user
+  taking over (clicks and keys still do).
+- **Spoken replies**, off by default: with `WCU_SPEAK=1`, `say <text>` speaks through Windows speech on this
+  PC, with no network. `stop` cuts it off.
+
+## Latency and logs
+
+Every action's dispatch time and each batch's screen-settle time are logged locally; `wcu.py replay` prints
+the recent table with p50 and p95. Nothing leaves the machine. Output, errors and the timing log are scrubbed
+of tokens and API keys (`[redacted]`).
+
+## One agent at a time, and consent
+
+Real mouse and keyboard actions take an exclusive lock for the desktop. If another run holds it you get
+`REFUSED: another agent is acting`; stop that one first rather than fighting for the pointer. A hosted model
+passed to `agent` receives screenshots, so the first use of each host asks the user once (`--yes` records
+that they agreed: never pass it unless the user said yes in this conversation); a local server (Ollama, LM Studio on localhost) never asks. The prompt discards keys typed
+before it appeared, so a stray `y` cannot answer for the user.
+
 ## Speed
 
 The slow part is your own turns, not the clicks.
@@ -149,6 +227,7 @@ The slow part is your own turns, not the clicks.
 | `hold shift 1.5` | seconds |
 | `wait 2` / `wait_for "Ready" 15` | matches window titles and element text |
 | `focus Excel` / `launch notepad` / `launch ms-settings:display` | |
+| `open example.com` / `say hi` / `circle e3 "here"` | see the sections above |
 
 Other commands: `windows`, `zoom X Y` (read small text), `watch --seconds 3` (animation, progress, video),
 `see --monitor 1`, `see --grid` (when a window exposes no elements and you need better coordinates),
@@ -200,3 +279,6 @@ failed or you could not verify it, say that.
 
 For setup in different clients (Claude Code, Codex, OpenCode, MCP clients, local models), see
 `references/setup.md`.
+
+Ideas in the mode, instant-command, drawing, exclusion, notes, routine, consent and lock features come from
+Freefall (MIT, https://github.com/walidboulanouar/freefall); see `NOTICE`.

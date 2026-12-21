@@ -10,10 +10,29 @@ from . import screen, win
 FILE = os.path.join(screen.HOME, "overlay.json")
 
 
-def show(marks, seconds=12):
-    """marks: [[screen_x, screen_y, label], ...]. Runs in a detached process and expires."""
+def _normal(mark):
+    """Legacy [x, y, label] marks become circle dicts."""
+    if isinstance(mark, dict):
+        return mark
+    return {"kind": "circle", "x": mark[0], "y": mark[1], "label": mark[2], "color": "#ff3b7f", "r": 34}
+
+
+def show(marks, seconds=12, add=False):
+    """marks: dicts from draw.parse, or legacy [screen_x, screen_y, label]. Runs in a detached process and
+    expires; `add` keeps the marks of an overlay that is still showing, and a `keep` mark stays an hour."""
     os.makedirs(screen.HOME, exist_ok=True)
     token = time.time()
+    marks = [_normal(m) for m in marks]
+    if add:
+        try:
+            with open(FILE, encoding="utf-8") as f:
+                old = json.load(f)
+            if old["until"] > token:
+                marks = old["marks"] + marks
+        except (OSError, ValueError, KeyError):
+            pass
+    if any(m.get("keep") for m in marks):
+        seconds = max(seconds, 3600)
     with open(FILE, "w", encoding="utf-8") as f:
         json.dump({"token": token, "until": token + seconds, "marks": marks}, f)
     exe = sys.executable.replace("python.exe", "pythonw.exe")
@@ -31,6 +50,8 @@ def clear():
 
 
 def _main(token):
+    """One click-through transparent window per monitor (one window spanning mixed-size monitors is placed
+    wrongly by Windows), each drawn with the same marks shifted to that monitor."""
     import ctypes
     import tkinter as tk
 
@@ -40,24 +61,18 @@ def _main(token):
     key = "#010203"
     root = tk.Tk()
     root.withdraw()
-    for x, y, label in data["marks"]:
-        top = tk.Toplevel(root)
-        top.overrideredirect(True)
-        top.attributes("-topmost", True)
-        top.attributes("-transparentcolor", key)
-        width = max(120, 11 * len(label) + 30)
-        top.geometry(f"{width}x130+{x - width // 2}+{y - 40}")
-        canvas = tk.Canvas(top, width=width, height=130, bg=key, highlightthickness=0)
+    for left, top, right, bottom in win.monitors():
+        width, height = right - left, bottom - top
+        top_level = tk.Toplevel(root)
+        top_level.overrideredirect(True)
+        top_level.attributes("-topmost", True)
+        top_level.attributes("-transparentcolor", key)
+        top_level.geometry(f"{width}x{height}{left:+d}{top:+d}")
+        canvas = tk.Canvas(top_level, width=width, height=height, bg=key, highlightthickness=0)
         canvas.pack()
-        canvas.create_oval(width // 2 - 32, 8, width // 2 + 32, 72, outline="#ff3b7f", width=5)
-        if label:
-            text = canvas.create_text(width // 2, 100, text=label, fill="white", font=("Segoe UI", 12, "bold"))
-            box = canvas.bbox(text)
-            back = canvas.create_rectangle(box[0] - 8, box[1] - 4, box[2] + 8, box[3] + 4,
-                                           fill="#ff3b7f", outline="")
-            canvas.tag_lower(back, text)
-        top.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(top.winfo_id()) or top.winfo_id()
+        _draw(canvas, tk, data["marks"], left, top)
+        top_level.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(top_level.winfo_id()) or top_level.winfo_id()
         style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
         # layered | transparent (click-through) | toolwindow | noactivate
         ctypes.windll.user32.SetWindowLongW(hwnd, -20, style | 0x80000 | 0x20 | 0x80 | 0x08000000)
@@ -75,6 +90,40 @@ def _main(token):
 
     tick()
     root.mainloop()
+
+
+def _draw(canvas, tk, marks, ox, oy):
+    def tag(x, y, text, color, anchor="n"):
+        item = canvas.create_text(x, y, text=text, fill="white", font=("Segoe UI", 12, "bold"), anchor=anchor)
+        b = canvas.bbox(item)
+        canvas.tag_lower(canvas.create_rectangle(b[0] - 8, b[1] - 4, b[2] + 8, b[3] + 4, fill=color, outline=""), item)
+
+    for m in map(_normal, marks):
+        kind, color = m["kind"], m.get("color", "#ff3b7f")
+        x, y = m["x"] - ox, m["y"] - oy
+        label = m.get("label", "")
+        if kind == "circle":
+            r = m.get("r", 34)
+            canvas.create_oval(x - r, y - r, x + r, y + r, outline=color, width=5)
+            if label:
+                tag(x, y + r + 8, label, color)
+        elif kind == "box":
+            canvas.create_rectangle(x, y, x + m["w"], y + m["h"], outline=color, width=4)
+            if label:
+                tag(x, y + m["h"] + 6, label, color, "nw")
+        elif kind in ("arrow", "line"):
+            x2, y2 = m["x2"] - ox, m["y2"] - oy
+            canvas.create_line(x, y, x2, y2, fill=color, width=5, arrow=tk.LAST if kind == "arrow" else None,
+                               arrowshape=(18, 22, 8))
+            if label:
+                tag(x, y - 8, label, color, "s")
+        elif kind == "step":
+            canvas.create_oval(x - 16, y - 16, x + 16, y + 16, fill=color, outline="white", width=2)
+            canvas.create_text(x, y, text=str(m.get("n") or ""), fill="white", font=("Segoe UI", 13, "bold"))
+            if label:
+                tag(x + 22, y - 12, label, color, "nw")
+        elif kind == "label":
+            tag(x, y, label, color, "nw")
 
 
 def pointer(owner):

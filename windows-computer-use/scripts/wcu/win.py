@@ -293,7 +293,9 @@ class Guard:
     second sets `stop_requested`. Injected events carry OUR_TAG and are ignored.
     """
 
-    MOVE_THRESHOLD = 40  # pixels of hand movement before we treat it as a takeover
+    # pixels of hand movement before we treat it as a takeover; WCU_POINTER_TOLERANCE=assistive raises it for
+    # gamepads, head pointers and other assistive pointers whose drift is not a takeover (clicks and keys still are)
+    MOVE_THRESHOLD = 400 if os.environ.get("WCU_POINTER_TOLERANCE") == "assistive" else 40
 
     def __init__(self):
         self.interrupted = None

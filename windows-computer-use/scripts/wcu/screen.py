@@ -41,7 +41,8 @@ def grab(rect):
         left, top = win.window_rect(hwnd)[:2]
         return image.crop((rect[0] - left, rect[1] - top, rect[2] - left, rect[3] - top))
     try:
-        return ImageGrab.grab(bbox=tuple(rect), all_screens=True)
+        from . import extras
+        return extras.mask(ImageGrab.grab(bbox=tuple(rect), all_screens=True), rect)
     except OSError as e:
         raise RuntimeError(f"cannot capture the screen (locked or on the secure desktop?): {e}")
 
@@ -139,7 +140,9 @@ def look(monitor=None, max_size=1568, coords="pixel", tree=True, grid=False):
              "coords": coords, "hwnd": hwnd, "monitor": index,
              "locked": locked["title"] if locked else None}
 
-    found = web_elements if web else uia.elements(hwnd, rect) if tree and hwnd else []
+    from . import extras
+    hidden = not web and not locked and extras.is_excluded(hwnd)  # an excluded app's tree is never read
+    found = web_elements if web else uia.elements(hwnd, rect) if tree and hwnd and not hidden else []
     state["elements"] = {f"e{i}": e for i, e in enumerate(found, 1)}
 
     if grid:
@@ -162,6 +165,7 @@ def look(monitor=None, max_size=1568, coords="pixel", tree=True, grid=False):
 
     state["unchanged"] = unchanged
     state["title"] = title if web else win.window_title(hwnd) if hwnd else ""
+    state["excluded"] = hidden
     state["monitors"] = len(mons)
     return state
 
@@ -172,6 +176,10 @@ def describe(frame):
     lines = [f"frame {frame['frame']} | monitor {frame['monitor']} of {frame['monitors']} | "
              f"coords {size} | active window: {frame['title']!r}",
              f"image: {frame['image']}" + ("  (screen unchanged since last frame)" if frame["unchanged"] else "")]
+    from . import extras
+    if extras.get_mode() != "drive":
+        lines.insert(1, f"MODE: {extras.get_mode()} (" + ("acting commands are refused: explain, point and draw"
+                     if extras.get_mode() == "guide" else "actions are only simulated, nothing is posted") + ")")
     if frame.get("locked"):
         lines.insert(1, f"LOCKED to {frame['locked']!r}: background mode, coordinates are inside that window")
     if frame["elements"]:
@@ -184,8 +192,15 @@ def describe(frame):
                              " [disabled]" if not e["enabled"] else "",
                              " [password]" if e["password"] else ""])
             lines.append(f"  {eid} {e['type']} {e['name']!r}{extra} @{x},{y}")
+    elif frame.get("excluded"):
+        lines.append("elements: hidden. This app is on the user's exclude list: its window is blacked out of the "
+                     "image and it is not read. Ask the user to do this step.")
     else:
         lines.append("elements: none exposed by this window; use coordinates from the image")
+    from . import extras
+    note = extras.notes_for(frame.get("hwnd")) if not frame.get("locked") or frame.get("hwnd") else ""
+    if note:
+        lines.append(note)
     return "\n".join(lines)
 
 

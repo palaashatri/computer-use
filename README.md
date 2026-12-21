@@ -60,6 +60,7 @@ Restart the client and ask for something, for example "open Notepad and write a 
 
 ```powershell
 python tests\test_logic.py
+python tests\test_ported.py
 ```
 
 `tests\live_bg.py` and `tests\live_e2e.py` take over your keyboard or mouse. They refuse to run unless you add `--take-over`.

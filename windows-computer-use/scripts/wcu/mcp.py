@@ -3,7 +3,7 @@ import base64
 import json
 import sys
 
-from . import actions, bg, cdp, child, overlay, screen, win
+from . import actions, bg, cdp, child, extras, overlay, screen, win
 
 SEE_PROPS = {
     "monitor": {"type": "integer", "description": "Monitor index; default is the active window's."},
@@ -23,7 +23,9 @@ TOOLS = [
     _tool("see", "Screenshot plus the active window's UI elements. Call before acting.", SEE_PROPS),
     _tool("do", "Run a batch of actions, wait for the screen to settle, return the new view. Lines: "
                 "click|double_click|right_click e7 or x y; drag a b; scroll down 5 [e7]; type text; "
-                "key ctrl+s; wait 2; wait_for \"text\" 10; focus title; launch notepad. "
+                "key ctrl+s; wait 2; wait_for \"text\" 10; focus title; launch notepad; open <app|folder|site|mailto>; "
+                "instant phrases (scroll down a page, next tab, zoom in, find, back, reload, again); "
+                "draw lines (circle|box|arrow|step|label|clear, e.g. circle e3 \"here\"); say <text>. "
                 "Prefix `confirm` only after the user approved that action.",
           {"actions": {"type": "array", "items": {"type": "string"}}, **SEE_PROPS}, ["actions"]),
     _tool("windows", "List open windows.", {}),
@@ -43,6 +45,14 @@ TOOLS = [
           {"x": {"type": "number"}, "y": {"type": "number"}}, ["x", "y"]),
     _tool("watch", "Several frames over a few seconds on one sheet, for animations or progress.",
           {"seconds": {"type": "number"}, "frames": {"type": "integer"}}),
+    _tool("mode", "drive (default) acts; dry-run circles where each action would land and posts nothing; guide "
+                  "refuses every acting command so you only explain, point and draw.",
+          {"mode": {"type": "string", "enum": list(extras.MODES)}}),
+    _tool("note", "Per-app notes from the user, shown in `see` only while that app is in front. Add only what the "
+                  "user asked you to remember.",
+          {"action": {"type": "string", "enum": ["add", "list", "remove"]}, "app": {"type": "string"},
+           "text": {"type": "string"}}, ["action"]),
+    _tool("replay", "Timing table of the most recent actions.", {}),
     _tool("point", "Circle and label a spot on the user's screen without clicking (teaching mode).",
           {"x": {"type": "number"}, "y": {"type": "number"}, "label": {"type": "string"},
            "seconds": {"type": "number"}}, ["x", "y"]),
@@ -111,12 +121,19 @@ def call(name, args):
         return [_image(screen.zoom(args["x"], args["y"]))], False
     if name == "watch":
         return [_image(screen.watch(args.get("seconds", 2), args.get("frames", 4)))], False
+    if name == "mode":
+        return [_text(extras.set_mode(args["mode"]) if args.get("mode") else f"mode: {extras.get_mode()}")], False
+    if name == "note":
+        return [_text(extras.notes_edit(args["action"], args.get("app", ""), args.get("text", "")))], False
+    if name == "replay":
+        return [_text(extras.replay())], False
     if name == "point":
         if bg.load():
             raise RuntimeError("point is off while locked to a background window")
         state = screen.load_state()
         x, y = screen.to_screen(state, args["x"], args["y"])
-        overlay.show([[x, y, args.get("label", "")]], args.get("seconds", 12))
+        overlay.show([{"kind": "circle", "x": x, "y": y, "label": args.get("label", ""), "color": "#ff3b7f"}],
+                     args.get("seconds", 12))
         return [_text("annotation shown to the user")], False
     raise ValueError(f"unknown tool {name}")
 

@@ -103,7 +103,7 @@ class Mcp(unittest.TestCase):
     def test_handshake_and_errors(self):
         self.assertIsNone(mcp.handle({"method": "notifications/initialized"}))
         names = [t["name"] for t in mcp.handle({"id": 1, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(names, ["see", "do", "windows", "lock", "browser", "child", "zoom", "watch", "point"])
+        self.assertEqual(names, ["see", "do", "windows", "lock", "browser", "child", "zoom", "watch", "mode", "note", "replay", "point"])
         bad = mcp.handle({"id": 2, "method": "tools/call", "params": {"name": "nope"}})
         self.assertTrue(bad["result"]["isError"])
 
