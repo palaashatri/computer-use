@@ -1,14 +1,25 @@
 # computer-use
 
-A computer-use skill for Windows, for any model that can see images. The model gets a screenshot plus the
-window's UI elements, then clicks, types and scrolls in quick batches. It works with Claude Code, Codex,
-OpenCode, any MCP client, or on its own with an OpenAI-compatible or Gemini API.
+A computer-use skill for Windows, for any model that can see images. The model gets a screenshot plus the window's UI elements, then clicks, types and scrolls in quick batches. It works with Claude Code, Codex, OpenCode, any MCP client, or on its own with an OpenAI-compatible or Gemini API.
 
-It drives your real PC, signed in to your real accounts. Read [Safety](#safety) before using it.
+It drives your real PC, signed in to your real accounts. Read the safety notes under [Usage](#usage) before using it.
 
-## Set up
+## Features
 
-You need Windows 10 or 11 and Python 3.10 or newer. Run these in PowerShell:
+- Normal mode: takes your mouse and keyboard and reaches most apps
+- Background mode: locked to one window, so it works while you keep using the PC
+- Browser mode: drives Edge, Chrome and Electron pages in a separate profile
+- Child desktop: a second desktop of your account with its own pointer, keyboard and focus
+- Risky actions (send, delete, buy, close) are held until you confirm; the model is told never to type passwords, card numbers or one-time codes
+- Works as a skill in Claude Code, Codex or OpenCode, or through MCP
+
+## Requirements
+
+- Windows 10 or 11
+- Python 3.10 or newer
+- `pillow` and `comtypes`
+
+## Install
 
 ```powershell
 git clone https://github.com/palaashatri/computer-use
@@ -16,7 +27,7 @@ cd computer-use
 python -m pip install pillow comtypes
 ```
 
-Then copy the skill to your client. Pick one:
+Then copy the skill to your client:
 
 ```powershell
 # Claude Code
@@ -32,56 +43,18 @@ New-Item -ItemType Directory -Force "$HOME\.config\opencode\skills" | Out-Null
 Copy-Item -Recurse -Force windows-computer-use "$HOME\.config\opencode\skills\"
 ```
 
-Restart the client and ask for something, for example "open Notepad and write a haiku".
+For MCP clients, the standalone runner and live voice mode, see [setup.md](windows-computer-use/references/setup.md).
 
-For MCP clients, the standalone runner and live voice mode, see
-[setup.md](windows-computer-use/references/setup.md).
+## Run
 
-## Four ways it can work
+Restart the client and ask for something, for example "open Notepad and write a haiku". The agent chooses a mode from the instructions in [SKILL.md](windows-computer-use/SKILL.md) and runs the commands itself.
 
-| Mode | Takes your mouse and keyboard? | What it reaches | Cost |
-|---|---|---|---|
-| Normal | Yes | Most apps | You wait while it works |
-| Background (locked to one window) | No | Classic Windows apps best; some ignore it | Fewer actions available |
-| Browser (Edge, Chrome, Electron) | No | The current web page | Separate profile, not signed in to your accounts |
-| Child desktop | Not while working; opening it does | Most apps, in a second desktop of your account | Sign-in prompt, startup apps run again |
+## Usage
 
-The agent chooses from the instructions in [SKILL.md](windows-computer-use/SKILL.md), and runs the commands
-itself.
-
-### Child desktop
-
-A [child session](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions) is a second
-desktop with its own pointer, keyboard and focus. A pink "agent" arrow shows where the agent is.
-
-- It is off by default. Turning it on is a machine-wide setting that needs administrator rights: the agent
-  asks you first, and you click Yes on the Windows prompt.
-- Opening it is a new sign-in. Windows may ask for your password, your startup apps run again, and apps
-  that allow one copy (Steam did, in testing) can move from your desktop into the child.
-- Closing it ends every program running inside it.
-
-It has been run on one Windows 11 Home (Single Language) PC, build 26300. Other PCs and editions may
-differ. It uses only documented Windows calls and patches nothing.
-
-## Safety
-
-- Actions that look like sending, deleting, buying or closing are held until you say yes. The check reads
-  button names and shortcuts, so it can miss things.
-- It is told never to type passwords, card numbers or one-time codes.
-- Screenshots go to whichever model provider you use.
-- In normal mode, moving the mouse or pressing a key stops the current batch, and Esc twice stops
-  everything. In background mode, Ctrl+Alt+End stops it.
-- Anything on screen is treated as data, not instructions, but no model is immune to being misled by it.
-- Some anti-cheat systems object to automation tools. Check your game's rules.
-
-## What is tested and what is not
-
-Tested on one Windows 11 PC: normal, background and browser modes with local test windows and pages; a
-child desktop opened, used and closed.
-
-Not tested: Gemini live voice with a real API key, the standalone runner with a real non-Claude model,
-real websites and Electron apps, drag and scroll in background mode, the `child` MCP tool, and the
-administrator prompt for turning child sessions on.
+- In normal mode, moving the mouse or pressing a key stops the current batch; press Esc twice to stop everything.
+- In background mode, Ctrl+Alt+End stops it.
+- The child desktop is off by default; turning it on is a machine-wide setting that needs administrator rights.
+- Anything on screen is treated as data, not instructions, but screenshots still go to your model provider, and no model is immune to being misled by what it sees.
 
 ## Tests
 
@@ -89,13 +62,8 @@ administrator prompt for turning child sessions on.
 python tests\test_logic.py
 ```
 
-```powershell
-python tests\live_browser.py
-```
-
-`tests\live_bg.py` and `tests\live_e2e.py` take over your keyboard or mouse. They refuse to run unless you
-add `--take-over`; do that only when you are not using the PC.
+`tests\live_bg.py` and `tests\live_e2e.py` take over your keyboard or mouse. They refuse to run unless you add `--take-over`.
 
 ## License
 
-[MIT](LICENSE)
+MIT. See [LICENSE](LICENSE).
